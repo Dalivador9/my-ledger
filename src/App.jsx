@@ -16,6 +16,7 @@ import {
   List,
   X,
   Check,
+  CreditCard,
   Utensils,
   Car,
   ShoppingBag,
@@ -56,7 +57,33 @@ const CATEGORIES = {
   ],
 };
 
-const PAYMENT_METHODS = ['신용카드', '체크카드', '현금', '계좌이체', '페이결제'];
+const DEFAULT_PAYMENT_METHODS = [
+  '신한카드',
+  '현대카드',
+  '삼성카드',
+  'KB국민카드',
+  '롯데카드',
+  '우리카드',
+  '하나카드',
+  'BC카드',
+  'NH농협카드',
+  '체크카드',
+  '현금',
+  '계좌이체',
+  '페이결제',
+];
+
+const CARD_COLORS = {
+  '신한카드': '#0046ff',
+  '현대카드': '#111827',
+  '삼성카드': '#1428a0',
+  'KB국민카드': '#ffb300',
+  '롯데카드': '#ed1c24',
+  '우리카드': '#007bc3',
+  '하나카드': '#008485',
+  'BC카드': '#f04e53',
+  'NH농협카드': '#00a651',
+};
 
 const ICON_MAP = {
   Utensils,
@@ -83,12 +110,12 @@ const getInitialSampleData = () => {
   return [
     { id: '1', date: `${y}-${m}-01`, type: 'income', category: 'salary', amount: 3800000, title: '월급 입금', payment: '계좌이체', memo: '정기 급여' },
     { id: '2', date: `${y}-${m}-02`, type: 'expense', category: 'housing', amount: 450000, title: '월세 및 관리비', payment: '계좌이체', memo: '' },
-    { id: '3', date: `${y}-${m}-03`, type: 'expense', category: 'food', amount: 14500, title: '점심 김치찌개', payment: '신용카드', memo: '회사 근처' },
-    { id: '4', date: `${y}-${m}-03`, type: 'expense', category: 'cafe', amount: 5200, title: '아이스 아메리카노', payment: '페이결제', memo: '' },
+    { id: '3', date: `${y}-${m}-03`, type: 'expense', category: 'food', amount: 14500, title: '점심 김치찌개', payment: '신한카드', memo: '회사 근처' },
+    { id: '4', date: `${y}-${m}-03`, type: 'expense', category: 'cafe', amount: 5200, title: '아이스 아메리카노', payment: '현대카드', memo: '' },
     { id: '5', date: `${y}-${m}-05`, type: 'transfer', category: 'saving', amount: 1000000, title: '적금 자동이체', payment: '계좌이체', memo: '비상금 통장' },
-    { id: '6', date: `${y}-${m}-07`, type: 'expense', category: 'transport', amount: 62000, title: '대중교통 정기권', payment: '체크카드', memo: '' },
-    { id: '7', date: `${y}-${m}-09`, type: 'expense', category: 'shopping', amount: 89000, title: '가을 셔츠 구매', payment: '신용카드', memo: '' },
-    { id: '8', date: `${y}-${m}-10`, type: 'expense', category: 'food', amount: 38000, title: '주말 장보기', payment: '체크카드', memo: '마트' },
+    { id: '6', date: `${y}-${m}-07`, type: 'expense', category: 'transport', amount: 62000, title: '대중교통 정기권', payment: 'KB국민카드', memo: '' },
+    { id: '7', date: `${y}-${m}-09`, type: 'expense', category: 'shopping', amount: 89000, title: '의류 구매', payment: '삼성카드', memo: '' },
+    { id: '8', date: `${y}-${m}-10`, type: 'expense', category: 'food', amount: 38000, title: '주말 장보기', payment: '신한카드', memo: '마트' },
   ];
 };
 
@@ -96,6 +123,11 @@ export default function App() {
   const [transactions, setTransactions] = useState(() => {
     const saved = localStorage.getItem('anymoney_transactions');
     return saved ? JSON.parse(saved) : getInitialSampleData();
+  });
+
+  const [paymentMethods, setPaymentMethods] = useState(() => {
+    const saved = localStorage.getItem('anymoney_payment_methods');
+    return saved ? JSON.parse(saved) : DEFAULT_PAYMENT_METHODS;
   });
 
   const [budget, setBudget] = useState(() => {
@@ -110,6 +142,8 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('list'); // 'list' | 'stats'
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCardManagerOpen, setIsCardManagerOpen] = useState(false);
+  const [newCardName, setNewCardName] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [isBudgetEditing, setIsBudgetEditing] = useState(false);
   const [budgetInput, setBudgetInput] = useState(String(budget));
@@ -118,6 +152,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
+  const [filterPayment, setFilterPayment] = useState('all');
 
   // 입력 폼 상태
   const todayStr = new Date().toISOString().split('T')[0];
@@ -127,7 +162,7 @@ export default function App() {
     category: 'food',
     amount: '',
     title: '',
-    payment: '신용카드',
+    payment: paymentMethods[0] || '신한카드',
     memo: '',
   });
 
@@ -136,8 +171,21 @@ export default function App() {
   }, [transactions]);
 
   useEffect(() => {
+    localStorage.setItem('anymoney_payment_methods', JSON.stringify(paymentMethods));
+  }, [paymentMethods]);
+
+  useEffect(() => {
     localStorage.setItem('anymoney_budget', String(budget));
   }, [budget]);
+
+  // 기존 내역에만 존재하는 옛 결제수단('신용카드' 등)도 목록에 호환 표시
+  const allAvailablePayments = useMemo(() => {
+    const set = new Set(paymentMethods);
+    transactions.forEach((t) => {
+      if (t.payment) set.add(t.payment);
+    });
+    return Array.from(set);
+  }, [paymentMethods, transactions]);
 
   const currentMonthPrefix = `${currentDate.year}-${String(currentDate.month).padStart(2, '0')}`;
 
@@ -176,6 +224,7 @@ export default function App() {
     return monthlyTransactions.filter((t) => {
       if (filterType !== 'all' && t.type !== filterType) return false;
       if (filterCategory !== 'all' && t.category !== filterCategory) return false;
+      if (filterPayment !== 'all' && t.payment !== filterPayment) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchTitle = t.title.toLowerCase().includes(q);
@@ -185,7 +234,7 @@ export default function App() {
       }
       return true;
     });
-  }, [monthlyTransactions, filterType, filterCategory, searchQuery]);
+  }, [monthlyTransactions, filterType, filterCategory, filterPayment, searchQuery]);
 
   // 일별 그룹화
   const groupedByDate = useMemo(() => {
@@ -219,6 +268,28 @@ export default function App() {
       .sort((a, b) => b.amount - a.amount);
   }, [monthlyTransactions, summary.expense]);
 
+  // 결제수단(카드사)별 지출 통계
+  const paymentStats = useMemo(() => {
+    const map = {};
+    const countMap = {};
+    monthlyTransactions
+      .filter((t) => t.type === 'expense')
+      .forEach((t) => {
+        const key = t.payment || '미지정';
+        map[key] = (map[key] || 0) + t.amount;
+        countMap[key] = (countMap[key] || 0) + 1;
+      });
+    return Object.entries(map)
+      .map(([name, amount]) => ({
+        name,
+        amount,
+        count: countMap[name] || 0,
+        percent: summary.expense > 0 ? Math.round((amount / summary.expense) * 1000) / 10 : 0,
+        color: CARD_COLORS[name] || '#3b82f6',
+      }))
+      .sort((a, b) => b.amount - a.amount);
+  }, [monthlyTransactions, summary.expense]);
+
   const handlePrevMonth = () => {
     setCurrentDate((prev) =>
       prev.month === 1 ? { year: prev.year - 1, month: 12 } : { year: prev.year, month: prev.month - 1 }
@@ -240,7 +311,7 @@ export default function App() {
       category: 'food',
       amount: '',
       title: '',
-      payment: '신용카드',
+      payment: paymentMethods[0] || '신한카드',
       memo: '',
     });
     setIsModalOpen(true);
@@ -254,7 +325,7 @@ export default function App() {
       category: item.category,
       amount: String(item.amount),
       title: item.title,
-      payment: item.payment || '신용카드',
+      payment: item.payment || paymentMethods[0] || '신한카드',
       memo: item.memo || '',
     });
     setIsModalOpen(true);
@@ -265,6 +336,7 @@ export default function App() {
       ...prev,
       type: newType,
       category: CATEGORIES[newType][0].id,
+      payment: newType === 'income' || newType === 'transfer' ? '계좌이체' : prev.payment,
     }));
   };
 
@@ -311,8 +383,30 @@ export default function App() {
     }
   };
 
+  const handleAddCardMethod = (e) => {
+    e.preventDefault();
+    const trimmed = newCardName.trim();
+    if (!trimmed) return;
+    if (paymentMethods.includes(trimmed)) {
+      alert('이미 등록된 결제수단입니다.');
+      return;
+    }
+    setPaymentMethods((prev) => [trimmed, ...prev]);
+    setForm((prev) => ({ ...prev, payment: trimmed }));
+    setNewCardName('');
+  };
+
+  const handleRemoveCardMethod = (name) => {
+    if (paymentMethods.length <= 1) {
+      alert('최소 1개의 결제수단은 유지해야 합니다.');
+      return;
+    }
+    setPaymentMethods((prev) => prev.filter((item) => item !== name));
+    if (filterPayment === name) setFilterPayment('all');
+  };
+
   const handleExportCSV = () => {
-    const headers = ['날짜', '구분', '카테고리', '내용', '금액', '결제수단', '메모'];
+    const headers = ['날짜', '구분', '카테고리', '내용', '금액', '결제수단(카드사)', '메모'];
     const typeLabel = { expense: '지출', income: '수입', transfer: '이체' };
     const rows = monthlyTransactions.map((t) => [
       t.date,
@@ -336,6 +430,7 @@ export default function App() {
   const handleResetSample = () => {
     if (window.confirm('현재 데이터를 초기화하고 샘플 데이터를 복원하시겠습니까?')) {
       setTransactions(getInitialSampleData());
+      setPaymentMethods(DEFAULT_PAYMENT_METHODS);
     }
   };
 
@@ -352,7 +447,6 @@ export default function App() {
     return days[d.getDay()];
   };
 
-  // 도넛 차트용 conic-gradient 계산
   const donutGradient = useMemo(() => {
     if (categoryStats.length === 0) return '#e2e8f0 0% 100%';
     let acc = 0;
@@ -391,6 +485,10 @@ export default function App() {
           </div>
 
           <div style={styles.headerActions}>
+            <button onClick={() => setIsCardManagerOpen(true)} style={styles.secondaryBtn} title="카드사 관리">
+              <CreditCard size={15} />
+              <span style={styles.btnText}>카드 관리</span>
+            </button>
             <button onClick={handleExportCSV} style={styles.secondaryBtn} title="CSV 다운로드">
               <Download size={15} />
               <span style={styles.btnText}>CSV</span>
@@ -515,7 +613,7 @@ export default function App() {
               onClick={() => setActiveTab('stats')}
               style={activeTab === 'stats' ? styles.activeTab : styles.inactiveTab}
             >
-              <PieChart size={16} /> 카테고리 통계
+              <PieChart size={16} /> 카테고리 · 카드 통계
             </button>
           </div>
 
@@ -533,7 +631,7 @@ export default function App() {
                 <Search size={16} color="#94a3b8" />
                 <input
                   type="text"
-                  placeholder="내용, 메모, 결제수단 검색..."
+                  placeholder="내용, 메모, 카드사 검색..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   style={styles.searchInput}
@@ -557,6 +655,19 @@ export default function App() {
                 <option value="expense">지출만</option>
                 <option value="income">수입만</option>
                 <option value="transfer">이체만</option>
+              </select>
+
+              <select
+                value={filterPayment}
+                onChange={(e) => setFilterPayment(e.target.value)}
+                style={styles.select}
+              >
+                <option value="all">전체 결제수단/카드</option>
+                {allAvailablePayments.map((pm) => (
+                  <option key={pm} value={pm}>
+                    {pm}
+                  </option>
+                ))}
               </select>
 
               <select
@@ -608,6 +719,7 @@ export default function App() {
                       {group.items.map((item) => {
                         const cat = getCategoryInfo(item.type, item.category);
                         const IconComp = ICON_MAP[cat.icon] || Coins;
+                        const badgeColor = CARD_COLORS[item.payment] || '#475569';
                         return (
                           <div key={item.id} style={styles.txRow}>
                             <div style={{ ...styles.catBadge, backgroundColor: `${cat.color}18`, color: cat.color }}>
@@ -619,8 +731,17 @@ export default function App() {
                                 <span style={styles.txCatTag}>{cat.name}</span>
                               </div>
                               <div style={styles.txSub}>
-                                <span>{item.payment}</span>
-                                {item.memo && <span> · {item.memo}</span>}
+                                <span
+                                  style={{
+                                    ...styles.cardPill,
+                                    color: badgeColor,
+                                    borderColor: `${badgeColor}40`,
+                                    backgroundColor: `${badgeColor}0d`,
+                                  }}
+                                >
+                                  {item.payment}
+                                </span>
+                                {item.memo && <span style={{ marginLeft: 6 }}>· {item.memo}</span>}
                               </div>
                             </div>
                             <div style={styles.txRight}>
@@ -658,43 +779,85 @@ export default function App() {
           </>
         )}
 
-        {/* 카테고리 통계 탭 */}
+        {/* 카테고리 & 카드사 통계 탭 */}
         {activeTab === 'stats' && (
-          <section style={styles.card}>
-            <h3 style={styles.sectionTitle}>카테고리별 지출 분석</h3>
-            {categoryStats.length === 0 ? (
-              <div style={styles.emptyState}>이번 달 지출 내역이 없습니다.</div>
-            ) : (
-              <div style={styles.statsLayout}>
-                <div style={styles.donutWrapper}>
-                  <div style={{ ...styles.donutChart, background: `conic-gradient(${donutGradient})` }}>
-                    <div style={styles.donutHole}>
-                      <span style={styles.donutLabel}>총 지출</span>
-                      <span style={styles.donutValue}>{summary.expense.toLocaleString()}원</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <section style={styles.card}>
+              <h3 style={styles.sectionTitle}>카테고리별 지출 분석</h3>
+              {categoryStats.length === 0 ? (
+                <div style={styles.emptyState}>이번 달 지출 내역이 없습니다.</div>
+              ) : (
+                <div style={styles.statsLayout}>
+                  <div style={styles.donutWrapper}>
+                    <div style={{ ...styles.donutChart, background: `conic-gradient(${donutGradient})` }}>
+                      <div style={styles.donutHole}>
+                        <span style={styles.donutLabel}>총 지출</span>
+                        <span style={styles.donutValue}>{summary.expense.toLocaleString()}원</span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div style={styles.statList}>
-                  {categoryStats.map((stat) => {
-                    const IconComp = ICON_MAP[stat.icon] || Coins;
-                    return (
-                      <div key={stat.id} style={styles.statRow}>
-                        <div style={styles.statLeft}>
-                          <div style={{ ...styles.catBadgeSmall, backgroundColor: `${stat.color}20`, color: stat.color }}>
-                            <IconComp size={15} />
+                  <div style={styles.statList}>
+                    {categoryStats.map((stat) => {
+                      const IconComp = ICON_MAP[stat.icon] || Coins;
+                      return (
+                        <div key={stat.id} style={styles.statRow}>
+                          <div style={styles.statLeft}>
+                            <div style={{ ...styles.catBadgeSmall, backgroundColor: `${stat.color}20`, color: stat.color }}>
+                              <IconComp size={15} />
+                            </div>
+                            <span style={styles.statName}>{stat.name}</span>
+                            <span style={styles.statPercent}>{stat.percent}%</span>
                           </div>
-                          <span style={styles.statName}>{stat.name}</span>
-                          <span style={styles.statPercent}>{stat.percent}%</span>
+                          <span style={styles.statAmount}>{formatMoney(stat.amount)}</span>
                         </div>
-                        <span style={styles.statAmount}>{formatMoney(stat.amount)}</span>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
+              )}
+            </section>
+
+            {/* 카드사 / 결제수단별 지출 합계 */}
+            <section style={styles.card}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h3 style={styles.sectionTitle}>결제수단(카드사)별 지출 합계</h3>
+                <button onClick={() => setIsCardManagerOpen(true)} style={styles.textBtn}>
+                  + 카드 추가/관리
+                </button>
               </div>
-            )}
-          </section>
+              {paymentStats.length === 0 ? (
+                <div style={styles.emptyState}>이번 달 지출 내역이 없습니다.</div>
+              ) : (
+                <div style={styles.statList}>
+                  {paymentStats.map((pm) => (
+                    <div key={pm.name} style={styles.cardStatItem}>
+                      <div style={styles.cardStatTop}>
+                        <div style={styles.statLeft}>
+                          <CreditCard size={16} color={pm.color} />
+                          <span style={styles.statName}>{pm.name}</span>
+                          <span style={styles.statPercent}>
+                            {pm.count}건 · {pm.percent}%
+                          </span>
+                        </div>
+                        <span style={styles.statAmount}>{formatMoney(pm.amount)}</span>
+                      </div>
+                      <div style={styles.miniTrack}>
+                        <div
+                          style={{
+                            height: '100%',
+                            width: `${pm.percent}%`,
+                            backgroundColor: pm.color,
+                            borderRadius: 999,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
         )}
       </main>
 
@@ -764,6 +927,42 @@ export default function App() {
                 </div>
               </div>
 
+              {/* 결제수단 / 카드사 선택 칩 */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <label style={{ ...styles.label, marginBottom: 0 }}>결제수단 (카드사 선택)</label>
+                  <button
+                    type="button"
+                    onClick={() => setIsCardManagerOpen(true)}
+                    style={styles.textBtn}
+                  >
+                    + 새 카드 추가
+                  </button>
+                </div>
+                <div style={styles.paymentChipGrid}>
+                  {allAvailablePayments.map((pm) => {
+                    const selected = form.payment === pm;
+                    const accent = CARD_COLORS[pm] || '#2563eb';
+                    return (
+                      <button
+                        type="button"
+                        key={pm}
+                        onClick={() => setForm({ ...form, payment: pm })}
+                        style={{
+                          ...styles.paymentChip,
+                          borderColor: selected ? accent : '#e2e8f0',
+                          backgroundColor: selected ? accent : '#fff',
+                          color: selected ? '#fff' : '#334155',
+                          fontWeight: selected ? 600 : 400,
+                        }}
+                      >
+                        {pm}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* 카테고리 아이콘 그리드 */}
               <div>
                 <label style={styles.label}>카테고리</label>
@@ -790,7 +989,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 날짜 & 결제수단 */}
+              {/* 날짜 & 내용 */}
               <div style={styles.twoCol}>
                 <div>
                   <label style={styles.label}>날짜</label>
@@ -803,31 +1002,15 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <label style={styles.label}>결제수단</label>
-                  <select
-                    value={form.payment}
-                    onChange={(e) => setForm({ ...form, payment: e.target.value })}
+                  <label style={styles.label}>내용 (비워두면 카테고리명)</label>
+                  <input
+                    type="text"
+                    placeholder="예: 점심 식사, 주유"
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
                     style={styles.input}
-                  >
-                    {PAYMENT_METHODS.map((pm) => (
-                      <option key={pm} value={pm}>
-                        {pm}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
-              </div>
-
-              {/* 내용 & 메모 */}
-              <div>
-                <label style={styles.label}>내용 (비워두면 카테고리명 자동 입력)</label>
-                <input
-                  type="text"
-                  placeholder="예: 점심 식사, 마트 장보기"
-                  value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  style={styles.input}
-                />
               </div>
 
               <div>
@@ -845,6 +1028,60 @@ export default function App() {
                 <Check size={18} /> {editingId ? '수정 완료' : '저장하기'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* 카드사 / 결제수단 관리 모달 */}
+      {isCardManagerOpen && (
+        <div style={styles.modalBackdrop}>
+          <div style={{ ...styles.modalCard, maxWidth: 400 }}>
+            <div style={styles.modalHeader}>
+              <h3 style={{ margin: 0, fontSize: 17 }}>결제수단 · 카드사 관리</h3>
+              <button onClick={() => setIsCardManagerOpen(false)} style={styles.iconBtn}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddCardMethod} style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+              <input
+                type="text"
+                placeholder="예: 신한 Mr.Life, 현대 M카드"
+                value={newCardName}
+                onChange={(e) => setNewCardName(e.target.value)}
+                style={styles.input}
+              />
+              <button type="submit" style={{ ...styles.primarySmallBtn, whiteSpace: 'nowrap' }}>
+                추가
+              </button>
+            </form>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 280, overflowY: 'auto' }}>
+              {paymentMethods.map((pm) => (
+                <div
+                  key={pm}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '8px 12px',
+                    borderRadius: 8,
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                  }}
+                >
+                  <span style={{ fontSize: 14, fontWeight: 500 }}>{pm}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveCardMethod(pm)}
+                    style={styles.miniBtn}
+                    title="목록에서 제거"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -875,6 +1112,7 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    flexWrap: 'wrap',
   },
   logoGroup: { display: 'flex', alignItems: 'center', gap: 8 },
   logoIcon: {
@@ -936,13 +1174,13 @@ const styles = {
     border: '1px solid #e2e8f0',
   },
   budgetHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  sectionTitle: { fontWeight: 700, fontSize: 15, marginRight: 10 },
+  sectionTitle: { fontWeight: 700, fontSize: 15, marginRight: 10, marginTop: 0, marginBottom: 0 },
   budgetSub: { fontSize: 13, color: '#64748b' },
   budgetEditRow: { display: 'inline-flex', gap: 6, alignItems: 'center' },
   smallInput: { padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', width: 120, fontSize: 13 },
   primarySmallBtn: {
-    padding: '5px 12px',
-    borderRadius: 6,
+    padding: '6px 14px',
+    borderRadius: 8,
     border: 'none',
     backgroundColor: '#2563eb',
     color: '#fff',
@@ -999,7 +1237,7 @@ const styles = {
   filterBar: { display: 'flex', gap: 8, flexWrap: 'wrap' },
   searchBox: {
     flex: 1,
-    minWidth: 200,
+    minWidth: 180,
     display: 'flex',
     alignItems: 'center',
     gap: 8,
@@ -1048,7 +1286,7 @@ const styles = {
     flexShrink: 0,
   },
   txInfo: { flex: 1, minWidth: 0 },
-  txTitleRow: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 },
+  txTitleRow: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 },
   txTitle: { fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   txCatTag: {
     fontSize: 11,
@@ -1058,7 +1296,14 @@ const styles = {
     color: '#64748b',
     flexShrink: 0,
   },
-  txSub: { fontSize: 12, color: '#94a3b8' },
+  txSub: { fontSize: 12, color: '#94a3b8', display: 'flex', alignItems: 'center', flexWrap: 'wrap' },
+  cardPill: {
+    fontSize: 11,
+    fontWeight: 600,
+    padding: '1px 7px',
+    borderRadius: 999,
+    border: '1px solid',
+  },
   txRight: { display: 'flex', alignItems: 'center', gap: 10 },
   txAmount: { fontWeight: 700, fontSize: 15 },
   rowActions: { display: 'flex', gap: 4 },
@@ -1117,6 +1362,16 @@ const styles = {
     borderRadius: 8,
     backgroundColor: '#f8fafc',
   },
+  cardStatItem: {
+    padding: '10px 12px',
+    borderRadius: 8,
+    backgroundColor: '#f8fafc',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+  },
+  cardStatTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
+  miniTrack: { height: 6, backgroundColor: '#e2e8f0', borderRadius: 999, overflow: 'hidden' },
   statLeft: { display: 'flex', alignItems: 'center', gap: 8 },
   catBadgeSmall: { width: 28, height: 28, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   statName: { fontWeight: 600, fontSize: 14 },
@@ -1136,7 +1391,7 @@ const styles = {
     backgroundColor: '#fff',
     borderRadius: 16,
     width: '100%',
-    maxWidth: 460,
+    maxWidth: 480,
     maxHeight: '90vh',
     overflowY: 'auto',
     padding: 20,
@@ -1170,6 +1425,18 @@ const styles = {
     backgroundColor: '#f8fafc',
     fontSize: 12,
     fontWeight: 600,
+    cursor: 'pointer',
+  },
+  paymentChipGrid: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  paymentChip: {
+    padding: '6px 10px',
+    borderRadius: 8,
+    border: '1px solid #e2e8f0',
+    fontSize: 12,
     cursor: 'pointer',
   },
   catGrid: { display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 },
